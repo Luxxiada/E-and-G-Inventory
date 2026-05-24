@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory & Sales - E and G Chill Spot</title>
+    <style>
+        :root {
+            --primary-bg: #f4ebd8;
+            --accent-color: #8b5e34;
+            --text-dark: #3a2618;
+            --card-bg: #ffffff;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--primary-bg);
+            color: var(--text-dark);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 95%;
+            max-width: 1000px;
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: var(--accent-color);
+            border-bottom: 2px solid var(--primary-bg);
+            padding-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: var(--accent-color);
+            color: white;
+        }
+        tr:hover {
+            background-color: #f9f9f9;
+        }
+        .total-row {
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-align: right;
+            margin-top: 20px;
+            color: var(--accent-color);
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #c82333;
+        }
+        .nav-btn {
+            background-color: var(--accent-color);
+        }
+        .nav-btn:hover {
+            background-color: #6b4625;
+        }
+        .void-btn {
+            background-color: #ffc107;
+            color: #3a2618;
+            padding: 5px 10px;
+            font-size: 0.85rem;
+        }
+        .void-btn:hover {
+            background-color: #e0a800;
+        }
+        .print-btn {
+            background-color: #17a2b8;
+        }
+        .print-btn:hover {
+            background-color: #138496;
+        }
+        
+        /* This hides the buttons when printing or saving as PDF */
+        @media print {
+            .controls, .void-btn {
+                display: none !important;
+            }
+            body {
+                background-color: white;
+                padding: 0;
+            }
+            .container {
+                box-shadow: none;
+                width: 100%;
+            }
+            th {
+                color: black !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>
+            Daily Inventory Summary
+            <div class="controls">
+                <button class="nav-btn" onclick="window.location.href='index.html'">Back to Menu</button>
+                <button class="print-btn" onclick="window.print()">Print / Download PDF</button>
+                <button onclick="clearInventory()">Clear Data (End of Day)</button>
+            </div>
+        </h1>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Item Name</th>
+                    <th>Variant / Add-on</th>
+                    <th>Quantity Sold</th>
+                    <th>Revenue</th>
+                    <th class="void-btn">Action</th> </tr>
+            </thead>
+            <tbody id="inventory-body">
+                </tbody>
+        </table>
+
+        <div class="total-row">
+            Grand Total: ₱<span id="grand-total">0.00</span>
+        </div>
+    </div>
+
+    <script>
+        function loadInventory() {
+            // Retrieve saved orders from the browser
+            const data = JSON.parse(localStorage.getItem('eg_inventory')) || [];
+            const summary = {};
+            let grandTotal = 0;
+
+            // Group the items by name and variant
+            data.forEach(item => {
+                const key = item.name + '|' + item.variantName;
+                if (!summary[key]) {
+                    summary[key] = { 
+                        name: item.name, 
+                        variant: item.variantName, 
+                        qty: 0, 
+                        revenue: 0 
+                    };
+                }
+                summary[key].qty += 1;
+                summary[key].revenue += item.price;
+                grandTotal += item.price;
+            });
+
+            // Display the grouped items in the table
+            const tbody = document.getElementById('inventory-body');
+            tbody.innerHTML = '';
+            
+            if (Object.keys(summary).length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No orders have been placed yet.</td></tr>';
+            } else {
+                for (const key in summary) {
+                    const row = summary[key];
+                    tbody.innerHTML += `
+                        <tr>
+                            <td><strong>${row.name}</strong></td>
+                            <td>${row.variant}</td>
+                            <td>${row.qty}</td>
+                            <td>₱${row.revenue.toFixed(2)}</td>
+                            <td><button class="void-btn" onclick="removeOneOrder('${row.name}', '${row.variant}')">Void 1</button></td>
+                        </tr>
+                    `;
+                }
+            }
+
+            // Update the grand total
+            document.getElementById('grand-total').innerText = grandTotal.toFixed(2);
+        }
+
+        function removeOneOrder(itemName, itemVariant) {
+            if (confirm(`Are you sure you want to void ONE order of ${itemName} (${itemVariant})?`)) {
+                let data = JSON.parse(localStorage.getItem('eg_inventory')) || [];
+                
+                // Find the first occurrence of the exact item and variant in the array
+                const indexToRemove = data.findIndex(item => item.name === itemName && item.variantName === itemVariant);
+                
+                if (indexToRemove !== -1) {
+                    // Remove that single item from the array
+                    data.splice(indexToRemove, 1);
+                    
+                    // Save the updated list back to memory
+                    localStorage.setItem('eg_inventory', JSON.stringify(data));
+                    
+                    // Reload the table to show the updated numbers
+                    loadInventory();
+                }
+            }
+        }
+
+        function clearInventory() {
+            if(confirm("Are you sure you want to clear all sales data? You usually do this at the end of the day.")) {
+                localStorage.removeItem('eg_inventory');
+                loadInventory();
+            }
+        }
+
+        // Load data when the page opens
+        window.onload = loadInventory;
+    </script>
+
+</body>
+</html>
